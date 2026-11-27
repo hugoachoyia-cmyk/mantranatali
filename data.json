@@ -1,0 +1,2 @@
+{"prestador":{"nombre":"Mantra Natali","logo":"","ubicacion":"9 de Julio, Buenos Aires","telefono":"","redes":"","whatsapp":"","alias":"","titular":"","intro":"Servicios personales"},
+"servicios":[{"id":"s1","nombre":"Servicio de ejemplo","desc":"Descripción del servicio.","incluye":"Qué incluye","precio":"10000","consultar":false,"nota":"Válido por las fechas publicadas","img":"","publicado":true,"calendario":true,"consulta":true,"slots":{}}]}

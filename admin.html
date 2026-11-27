@@ -1,0 +1,46 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Administrar</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="wrap"><h2>Administrar catálogo</h2>
+<div class="chips"><button class="chip on" id="t0" onclick="tab(0)">Servicios</button><button class="chip" id="t1" onclick="tab(1)">Prestador</button><button class="chip" id="t2" onclick="tab(2)">Publicar</button></div>
+<div id="v"></div></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D,cur=null,T=0;const save=()=>localStorage.mn=JSON.stringify(D);
+async function init(){D=localStorage.mn?JSON.parse(localStorage.mn):await (await fetch('data.json?t='+Date.now())).json();tab(0)}
+function tab(n){T=n;cur=null;[0,1,2].forEach(i=>$('t'+i).className='chip'+(i==n?' on':''));[list,prest,pub][n]()}
+function img(file,max,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.75))};i.src=r.result};r.readAsDataURL(file)}
+function list(){$('v').innerHTML=D.servicios.map((s,i)=>`<div class="card pad"><b>${esc(s.nombre)}</b> <span class="mut">${s.publicado?'· en catálogo':'· oculto'}</span><br>
+<button class="sec" onclick="edit(${i})">Editar</button> <button class="sec" onclick="mv(${i},-1)">↑</button> <button class="sec" onclick="mv(${i},1)">↓</button> <button class="del" onclick="rm(${i})">Borrar</button></div>`).join('')+`<button onclick="edit(-1)">+ Nuevo servicio</button>`}
+function mv(i,d){const j=i+d;if(j<0||j>=D.servicios.length)return;[D.servicios[i],D.servicios[j]]=[D.servicios[j],D.servicios[i]];save();list()}
+function rm(i){if(confirm('¿Borrar "'+D.servicios[i].nombre+'"?')){D.servicios.splice(i,1);save();list()}}
+function edit(i){cur=i<0?{id:'s'+Date.now(),nombre:'',desc:'',incluye:'',precio:'',consultar:false,nota:'',img:'',publicado:true,calendario:false,consulta:true,slots:{}}:D.servicios[i];cur._i=i;form()}
+const f=(k,l,t='input')=>t=='ta'?`<label>${l}</label><textarea rows="3" oninput="cur.${k}=this.value">${esc(cur[k])}</textarea>`:`<label>${l}</label><input value="${esc(cur[k])}" oninput="cur.${k}=this.value">`;
+const ck=(k,l)=>`<label class="chk"><input type="checkbox" ${cur[k]?'checked':''} onchange="cur.${k}=this.checked;form()">${l}</label>`;
+function form(){const sl=cur.slots;$('v').innerHTML=`<div class="card pad">${f('nombre','Nombre del servicio')}${f('desc','Descripción','ta')}${f('incluye','Incluye:')}${f('precio','Valor en $')}${ck('consultar','Precio a consultar')}${f('nota','Notas (ej: Válido por las fechas publicadas)')}
+<label>Imagen</label>${cur.img?`<img src="${cur.img}" style="width:100%;border-radius:10px">`:''}<input type="file" accept="image/*" onchange="img(this.files[0],900,d=>{cur.img=d;form()})">
+${ck('publicado','Mostrar en el catálogo online')}${ck('calendario','Con calendario de fechas y horarios')}${ck('consulta','Con botón “consultar” por WhatsApp')}
+${cur.calendario?`<hr><b>Disponibilidad</b><div class="mut">Agregá una fecha y sus horarios (separados por coma).</div><input type="date" id="sd"><input id="sh" placeholder="10:00, 11:30, 16:00"><button class="sec" onclick="addSlot()">Agregar</button>
+${Object.keys(sl).sort().map(d=>`<div class="row"><span>${d}: ${sl[d].map(t=>`<span class="chip" onclick="delT('${d}','${t}')">${t} ✕</span>`).join(' ')}</span></div>`).join('')}`:''}
+<hr><button onclick="ok()">Guardar</button> <button class="sec" onclick="list()">Cancelar</button></div>`}
+function addSlot(){const d=$('sd').value,h=$('sh').value.split(',').map(x=>x.trim()).filter(x=>/^\d{1,2}:\d{2}$/.test(x));if(!d||!h.length)return alert('Elegí fecha y horarios con formato 10:00');
+ cur.slots[d]=[...new Set([...(cur.slots[d]||[]),...h])].sort();form()}
+function delT(d,t){cur.slots[d]=cur.slots[d].filter(x=>x!=t);if(!cur.slots[d].length)delete cur.slots[d];form()}
+function ok(){if(!cur.nombre.trim())return alert('Falta el nombre');const i=cur._i;delete cur._i;i<0?D.servicios.push(cur):D.servicios[i]=cur;save();list()}
+function prest(){const p=D.prestador,g=(k,l)=>`<label>${l}</label><input value="${esc(p[k])}" oninput="D.prestador.${k}=this.value;save()">`;
+ $('v').innerHTML=`<div class="card pad">${p.logo?`<img src="${p.logo}" style="height:70px;border-radius:50%">`:''}<label>Logo</label><input type="file" accept="image/*" onchange="img(this.files[0],300,d=>{D.prestador.logo=d;save();prest()})">
+${g('nombre','Nombre del prestador')}${g('intro','Frase bajo el nombre')}${g('ubicacion','Ubicación')}${g('telefono','Teléfono')}${g('redes','Redes (ej: @mantranatali)')}
+${g('whatsapp','WhatsApp para recibir reservas (con código de país, ej: 5492317xxxxxx)')}${g('alias','Alias para transferencia')}${g('titular','Titular de la cuenta')}</div>`}
+function pub(){const c=JSON.parse(localStorage.gh||'{}'),g=(k,l,t='')=>`<label>${l}</label><input ${t} value="${esc(c[k]||'')}" oninput="const c=JSON.parse(localStorage.gh||'{}');c.${k}=this.value;localStorage.gh=JSON.stringify(c)">`;
+ $('v').innerHTML=`<div class="card pad"><b>Publicar en GitHub Pages</b><p class="mut">Tus cambios se guardan en este teléfono. Para que los vea el público, publicalos: se actualiza el archivo data.json de tu repositorio.</p>
+${g('user','Usuario de GitHub')}${g('repo','Repositorio')}${g('branch','Rama (main)')}${g('token','Token de acceso (permiso Contents: write)','type=password')}
+<button onclick="publish()">Publicar cambios</button> <button class="sec" onclick="window.open('index.html?preview','_blank')">Ver vista previa</button><p id="msg"></p>
+<hr><button class="sec" onclick="exp()">Descargar copia</button> <label class="btn sec">Cargar copia<input type="file" hidden accept=".json" onchange="imp(this.files[0])"></label>
+<br><br><button class="del" onclick="if(confirm('Se descartan los cambios locales y se vuelve a la versión publicada.')){delete localStorage.mn;location.reload()}">Descartar cambios locales</button></div>`}
+async function publish(){const c=JSON.parse(localStorage.gh||'{}'),m=$('msg');if(!c.user||!c.repo||!c.token)return m.textContent='Completá usuario, repositorio y token.';
+ const u=`https://api.github.com/repos/${c.user}/${c.repo}/contents/data.json`,H={Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'},br=c.branch||'main';m.textContent='Publicando…';
+ try{const r=await fetch(u+'?ref='+br,{headers:H});const sha=r.ok?(await r.json()).sha:undefined;
+ const w=await fetch(u,{method:'PUT',headers:H,body:JSON.stringify({message:'Actualizar catálogo',branch:br,sha,content:btoa(unescape(encodeURIComponent(JSON.stringify(D))))})});
+ m.textContent=w.ok?'Publicado. GitHub Pages tarda 1–2 minutos en mostrar los cambios.':'Error '+w.status+': revisá usuario, repositorio, rama y token.'}catch(e){m.textContent='Sin conexión.'}}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='catalogo-copia.json';a.click()}
+function imp(file){const r=new FileReader();r.onload=()=>{try{D=JSON.parse(r.result);save();alert('Copia cargada');tab(0)}catch(e){alert('Archivo inválido')}};r.readAsText(file)}
+init()</script></body></html>

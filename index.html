@@ -1,0 +1,51 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catálogo</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="wrap" id="app"></div>
+<div class="bar hide" id="bar"><div><div class="mut" id="cnt"></div><b id="tot"></b></div><button class="acc" onclick="openRes()">Reservar</button></div>
+<div class="sheet hide" id="sheet"><div class="wrap" id="sh"></div></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>'$'+Number(n).toLocaleString('es-AR');
+let D,sel=new Set(),pick={},reason={},today=new Date().toISOString().slice(0,10);
+const dfmt=f=>new Date(f+'T12:00').toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'});
+async function init(){
+ try{D=new URLSearchParams(location.search).has('preview')&&localStorage.mn?JSON.parse(localStorage.mn):await (await fetch('data.json?t='+Date.now())).json()}
+ catch(e){$('app').textContent='No se pudo cargar el catálogo.';return}
+ const p=D.prestador;document.title=p.nombre;
+ let h=`<header style="text-align:center;padding:18px 0">${p.logo?`<img src="${p.logo}" style="height:80px;border-radius:50%"><br>`:''}<h1>${esc(p.nombre)}</h1><div class="note">${esc(p.intro)}</div></header>`;
+ const pub=D.servicios.filter(s=>s.publicado);
+ h+=pub.length?pub.map(s=>`<div class="card">${s.img?`<img class="ph" src="${s.img}" alt="">`:''}<div class="pad"><h3>${esc(s.nombre)}</h3><p>${esc(s.desc)}</p>
+ ${s.incluye?`<p class="mut"><b>Incluye:</b> ${esc(s.incluye)}</p>`:''}<div class="price">${s.consultar?'Consultar':money(s.precio)}</div>
+ ${s.nota?`<div class="note">${esc(s.nota)}</div>`:''}
+ <div style="margin-top:10px"><button id="b${s.id}" class="sec" onclick="tog('${s.id}')">Elegir</button></div></div></div>`).join(''):'<p class="mut">Todavía no hay servicios publicados.</p>';
+ h+=`<footer class="mut" style="text-align:center;margin-top:20px">${esc(p.ubicacion)}<br>${esc(p.telefono)}<br>${esc(p.redes)}</footer>`;
+ $('app').innerHTML=h}
+function tog(id){sel.has(id)?sel.delete(id):sel.add(id);const b=$('b'+id);b.textContent=sel.has(id)?'✓ Elegido':'Elegir';b.className=sel.has(id)?'':'sec';
+ const L=[...sel].map(i=>D.servicios.find(s=>s.id==i));$('bar').classList.toggle('hide',!L.length);
+ $('cnt').textContent=L.length+' servicio'+(L.length>1?'s':'');const t=L.filter(s=>!s.consultar).reduce((a,s)=>a+Number(s.precio||0),0);$('tot').textContent=t?money(t):'A consultar'}
+const sv=()=>[...sel].map(i=>D.servicios.find(s=>s.id==i));
+function dates(s){return Object.keys(s.slots||{}).filter(f=>f>=today&&s.slots[f].length).sort()}
+function openRes(){$('sheet').classList.remove('hide');let h='<h2 style="margin:10px 0">Tu reserva</h2>';
+ sv().forEach(s=>{h+=`<div class="card pad"><h3>${esc(s.nombre)}</h3>`;
+  if(s.calendario){const ds=dates(s);h+=ds.length?`<label>Fecha</label><div class="chips">${ds.map(f=>`<button class="chip ${pick[s.id]?.f==f?'on':''}" onclick="pf('${s.id}','${f}')">${dfmt(f)}</button>`).join('')}</div>`+
+   (pick[s.id]?`<label>Horario</label><div class="chips">${s.slots[pick[s.id].f].map(t=>`<button class="chip ${pick[s.id].h==t?'on':''}" onclick="ph('${s.id}','${t}')">${t}</button>`).join('')}</div>`:''):'<p class="mut">No hay fechas publicadas. Escribí tu consulta y te respondemos.</p>'}
+  if(s.consulta)h+=`<label>Tu consulta</label><textarea rows="2" oninput="reason['${s.id}']=this.value" placeholder="Contanos el motivo">${esc(reason[s.id]||'')}</textarea>`;
+  h+='</div>'});
+ h+=`<div class="card pad"><label>Tu nombre</label><input id="cn" value="${esc(window.cn||'')}"><label>Tu teléfono (opcional)</label><input id="ct" type="tel" value="${esc(window.ct||'')}"></div>
+ <button onclick="ticket()">Generar ticket</button> <button class="sec" onclick="$('sheet').classList.add('hide')">Volver</button>`;$('sh').innerHTML=h}
+function pf(i,f){pick[i]={f};keep();openRes()}function ph(i,t){pick[i].h=t;keep();openRes()}
+function keep(){window.cn=$('cn')?.value;window.ct=$('ct')?.value}
+function ticket(){keep();if(!window.cn?.trim())return alert('Escribí tu nombre');
+ for(const s of sv())if(s.calendario&&dates(s).length&&!pick[s.id]?.h)return alert('Elegí fecha y horario para: '+s.nombre);
+ const p=D.prestador;let tot=0,msg=`Hola ${p.nombre}! Soy ${window.cn}${window.ct?' ('+window.ct+')':''}. Quiero reservar:\n`,rows='';
+ sv().forEach(s=>{const pk=pick[s.id],when=pk?.h?`${dfmt(pk.f)} ${pk.h} hs`:'';if(!s.consultar)tot+=Number(s.precio||0);
+  msg+=`\n• ${s.nombre}${when?' – '+when:''} – ${s.consultar?'a consultar':money(s.precio)}`;if(reason[s.id]?.trim())msg+=`\n  Consulta: ${reason[s.id]}`;
+  rows+=`<div class="row"><span><b>${esc(s.nombre)}</b><br><span class="mut">${esc(when)}${reason[s.id]?.trim()?' · con consulta':''}</span></span><span>${s.consultar?'Consultar':money(s.precio)}</span></div>`});
+ msg+=`\n\nTotal: ${tot?money(tot):'a consultar'}`+(p.alias?`\nPago por transferencia al alias: ${p.alias}. Te envío el comprobante.`:'');
+ $('sh').innerHTML=`<h2 style="margin:10px 0">Ticket de reserva</h2><div class="ticket">${rows}<div class="row"><b>Total</b><b class="price">${tot?money(tot):'A consultar'}</b></div>
+ ${p.alias?`<hr><div class="mut">Pagá por transferencia a</div><div class="serif" style="font-size:26px">${esc(p.alias)}</div><div class="mut">${esc(p.titular)}</div><button class="sec" onclick="navigator.clipboard.writeText('${esc(p.alias)}');this.textContent='Copiado'">Copiar alias</button>`:''}</div>
+ <p class="mut">Al enviar se abre WhatsApp con todos los datos. Después adjuntá el comprobante de pago.</p>
+ <button id="go">Enviar por WhatsApp</button> <button class="sec" onclick="openRes()">Editar</button>`;
+ $('go').onclick=()=>{window.open('https://wa.me/'+String(p.whatsapp).replace(/\D/g,'')+'?text='+encodeURIComponent(msg),'_blank');
+  $('sh').innerHTML=`<div style="text-align:center;padding:60px 10px"><h1>¡Gracias, ${esc(window.cn)}!</h1><p>Recibimos tu solicitud. Nos comunicaremos para confirmar tu turno${Object.values(reason).some(r=>r?.trim())?' y responder tu consulta':''}.</p><button onclick="location.reload()">Volver al catálogo</button></div>`}}
+init()</script></body></html>
